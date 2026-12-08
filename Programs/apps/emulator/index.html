@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Автоподогрев сидений — эмулятор приложения</title>
+<style>
+  :root{
+    --bg:#070a0f; --panel:#151d29; --panel2:#202b3b; --line:#303b4b;
+    --text:#eef3fb; --sub:#b6c4d5; --blue:#256cce; --blue-line:#82b8ff;
+    --heat:#ffc257; --vent:#65e2f5; --off:#4a525e; --green:#3ddc84; --red:#ff6b6b;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:#04060a;color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .page{max-width:1340px;margin:0 auto;padding:18px 14px 40px}
+  h1{font-size:20px;margin:4px 0 2px}
+  .hint{color:var(--sub);font-size:14px;margin:0 0 14px;line-height:1.45}
+  .hint b{color:var(--blue-line)}
+  /* ---------- device frame ---------- */
+  .device{
+    position:relative;width:100%;aspect-ratio:16/9;max-height:76vh;margin:0 auto;
+    background:var(--bg);border:2px solid #2a3648;border-radius:22px;overflow:hidden;
+    box-shadow:0 24px 70px rgba(0,0,0,.65), inset 0 0 0 1px #000;
+    display:flex;flex-direction:column;
+  }
+  .app-header{
+    height:56px;flex:0 0 56px;display:flex;align-items:center;gap:14px;padding:0 18px;
+    background:var(--panel);border-bottom:1px solid var(--line);
+  }
+  .app-title{font-size:19px;font-weight:700;white-space:nowrap}
+  .app-ver{color:var(--sub);font-size:13px;white-space:nowrap}
+  .season-badge{
+    margin-left:auto;background:var(--panel2);border:1px solid var(--line);color:var(--text);
+    border-radius:999px;padding:8px 16px;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap;
+  }
+  .season-badge.winter{border-color:var(--blue-line);color:#cfe3ff}
+  .season-badge.summer{border-color:var(--heat);color:#ffe3ae}
+  .auto-pill{
+    border-radius:999px;padding:8px 16px;font-size:14px;font-weight:700;border:1px solid var(--line);
+    background:var(--panel2);color:var(--sub);cursor:pointer;white-space:nowrap;
+  }
+  .auto-pill.on{background:#12351f;border-color:#1f7a44;color:#8ef0b3}
+  .app-main{flex:1;display:grid;grid-template-columns:292px 1fr 292px;min-height:0}
+  .side{padding:16px;display:flex;flex-direction:column;gap:12px;min-height:0;overflow:hidden}
+  .side.left{border-right:1px solid var(--line)}
+  .side.right{border-left:1px solid var(--line);overflow-y:auto}
+  .temp-big{font-size:15px;color:var(--sub)}
+  .temp-big b{display:block;font-size:38px;color:var(--text);line-height:1.1;font-weight:800}
+  .temp-row{display:flex;gap:22px}
+  .status-box{
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;
+    font-size:14.5px;line-height:1.45;min-height:66px;
+  }
+  .status-box .sub{color:var(--sub);font-size:13px}
+  .chip{display:inline-flex;align-items:center;gap:7px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:999px;padding:6px 12px;font-size:13px;color:var(--sub);width:fit-content}
+  .chip .dot{width:9px;height:9px;border-radius:50%;background:var(--off)}
+  .chip.on{color:#8ef0b3}.chip.on .dot{background:var(--green);box-shadow:0 0 8px var(--green)}
+  .btn{
+    background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:14px;
+    padding:13px 16px;font-size:15px;font-weight:700;cursor:pointer;text-align:center;width:100%;
+  }
+  .btn:hover{border-color:var(--blue-line)}
+  .btn.primary{background:var(--blue);border-color:var(--blue)}
+  .btn.danger{background:#3a1d22;border-color:#7a2b35}
+  .btn:disabled{opacity:.45;cursor:default}
+  .spacer{flex:1}
+  /* cabin */
+  .cabin-wrap{position:relative;display:flex;align-items:center;justify-content:center;min-height:0;padding:10px 0}
+  .cabin-box{position:relative;height:100%;line-height:0}
+  .cabin-box img{height:100%;width:auto;display:block;border-radius:10px}
+  .zone{
+    position:absolute;border-radius:20px;cursor:pointer;line-height:1.2;
+    border:2px solid transparent;transition:background .35s,border-color .35s,box-shadow .35s;
+  }
+  .zone:hover{border-color:rgba(255,255,255,.55)}
+  .zone .zlabel{
+    position:absolute;left:50%;transform:translateX(-50%);bottom:-6px;white-space:nowrap;
+    background:rgba(7,10,15,.82);border:1px solid var(--line);border-radius:999px;
+    padding:3px 10px;font-size:12px;font-weight:700;color:var(--text);
+  }
+  .zone.heat1{background:radial-gradient(ellipse at center,rgba(255,194,87,.28),rgba(255,194,87,.05) 70%)}
+  .zone.heat2{background:radial-gradient(ellipse at center,rgba(255,194,87,.48),rgba(255,194,87,.10) 70%)}
+  .zone.heat3{background:radial-gradient(ellipse at center,rgba(255,150,40,.62),rgba(255,150,40,.16) 72%);box-shadow:0 0 34px rgba(255,150,40,.45) inset}
+  .zone.vent1{background:radial-gradient(ellipse at center,rgba(101,226,245,.30),rgba(101,226,245,.05) 70%)}
+  .zone.vent2{background:radial-gradient(ellipse at center,rgba(101,226,245,.52),rgba(101,226,245,.12) 72%);box-shadow:0 0 34px rgba(101,226,245,.4) inset}
+  .zone.wheel{border-radius:50%}
+  /* zone cards */
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 13px;cursor:pointer}
+  .card:hover{border-color:var(--blue-line)}
+  .card .t{font-size:15px;font-weight:700}
+  .card .s{font-size:12.5px;color:var(--sub)}
+  .bars{display:flex;gap:5px;margin-top:8px}
+  .bars i{flex:1;height:9px;border-radius:99px;background:var(--off)}
+  .bars i.heat{background:var(--heat)}
+  .bars i.vent{background:var(--vent)}
+  .card .lvl{float:right;font-size:13px;font-weight:800;color:var(--sub)}
+  .card .lvl.heat{color:var(--heat)} .card .lvl.vent{color:var(--vent)}
+  /* toast */
+  .toast{
+    position:absolute;left:50%;bottom:18px;transform:translate(-50%,20px);opacity:0;pointer-events:none;
+    background:#1c2a3f;border:1px solid var(--blue-line);color:var(--text);border-radius:12px;
+    padding:11px 20px;font-size:15px;font-weight:600;transition:.3s;z-index:60;max-width:90%;text-align:center;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  /* ---------- modals ---------- */
+  .modal-bg{position:absolute;inset:0;background:rgba(3,5,9,.72);display:none;align-items:center;justify-content:center;z-index:50}
+  .modal-bg.open{display:flex}
+  .modal{
+    background:var(--panel);border:1px solid var(--line);border-radius:20px;width:min(680px,94%);
+    max-height:94%;overflow-y:auto;padding:20px 22px;
+  }
+  .modal h2{margin:2px 0 4px;font-size:21px}
+  .modal .desc{color:var(--sub);font-size:13.5px;line-height:1.45;margin:0 0 14px}
+  .seg{display:flex;gap:8px;margin:12px 0}
+  .seg button{
+    flex:1;background:var(--panel2);border:1px solid var(--line);color:var(--sub);border-radius:12px;
+    padding:11px 6px;font-size:14.5px;font-weight:700;cursor:pointer;
+  }
+  .seg button.sel{background:var(--blue);border-color:var(--blue);color:#fff}
+  .set-row{padding:12px 0;border-top:1px solid var(--line)}
+  .set-row .lab{display:flex;justify-content:space-between;align-items:baseline;font-size:16px;font-weight:700;margin-bottom:8px}
+  .set-row .lab .val{font-size:19px;color:var(--heat)}
+  .set-row .lab .val.blue{color:var(--blue-line)}
+  .set-row .sub2{color:var(--sub);font-size:13px;margin-top:6px;line-height:1.4}
+  .new-badge{
+    background:var(--blue);color:#fff;font-size:11px;font-weight:800;border-radius:99px;
+    padding:3px 10px;vertical-align:middle;margin-left:8px;letter-spacing:.04em;
+  }
+  .set-row.highlight{
+    border:1.5px solid var(--blue-line);border-radius:16px;padding:14px 16px;margin-top:14px;
+    background:rgba(37,108,206,.10);
+  }
+  input[type=range]{width:100%;accent-color:var(--heat);height:28px;cursor:pointer;margin:0}
+  input[type=range].blue{accent-color:var(--blue-line)}
+  .range-ends{display:flex;justify-content:space-between;color:var(--sub);font-size:12.5px;margin-top:2px}
+  .check-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line);font-size:15px;font-weight:600;cursor:pointer}
+  .check-row input{width:22px;height:22px;accent-color:var(--blue)}
+  .stepper{display:flex;align-items:center;gap:12px}
+  .stepper button{width:44px;height:44px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);color:var(--text);font-size:20px;cursor:pointer}
+  .stepper .v{font-size:17px;font-weight:800;min-width:76px;text-align:center}
+  .modal-foot{display:flex;align-items:center;gap:12px;margin-top:16px}
+  .dirty{color:#ffb3b3;font-size:13.5px;flex:1}
+  .modal-foot .btn{width:auto;padding:12px 22px}
+  .qr-row{display:flex;gap:18px;justify-content:center;text-align:center;margin:16px 0}
+  .qr-row figure{margin:0}
+  .qr-row img{width:150px;height:150px;border-radius:14px;background:#fff;padding:6px}
+  .qr-row figcaption{margin-top:8px;font-size:13.5px;color:var(--sub);font-weight:700}
+  .sber{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center;margin-top:14px}
+  .sber .num{font-size:21px;font-weight:800;letter-spacing:.06em;margin:8px 0 12px}
+  /* ---------- simulation panel ---------- */
+  .sim{
+    margin:22px auto 0;max-width:1100px;background:#0d1420;border:1.5px dashed #3d5a80;border-radius:18px;padding:18px 20px;
+  }
+  .sim h3{margin:0 0 4px;font-size:16px}
+  .sim .sub{color:var(--sub);font-size:13.5px;margin:0 0 14px;line-height:1.45}
+  .sim-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 34px}
+  .sim-ctl{display:flex;align-items:center;gap:14px;padding:7px 0}
+  .sim-ctl label{width:190px;font-size:14px;color:var(--sub);flex:0 0 190px}
+  .sim-ctl .v{width:74px;text-align:right;font-weight:800;font-size:15px;flex:0 0 74px}
+  .switch{position:relative;width:56px;height:30px;flex:0 0 56px}
+  .switch input{opacity:0;width:0;height:0}
+  .switch .tr{position:absolute;inset:0;background:var(--off);border-radius:99px;transition:.25s;cursor:pointer}
+  .switch .tr:before{content:"";position:absolute;width:24px;height:24px;border-radius:50%;background:#fff;top:3px;left:3px;transition:.25s}
+  .switch input:checked + .tr{background:var(--green)}
+  .switch input:checked + .tr:before{transform:translateX(26px)}
+  .presets{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .presets button{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:9px 16px;font-size:13.5px;font-weight:700;cursor:pointer}
+  .presets button:hover{border-color:var(--blue-line)}
+  /* thermometer */
+  .thermo{margin-top:20px}
+  .thermo .t-lab{font-size:13.5px;color:var(--sub);margin-bottom:8px;line-height:1.45}
+  .thermo .t-lab b{color:var(--text)}
+  .t-track{
+    position:relative;height:16px;border-radius:99px;
+    background:linear-gradient(90deg,#3a7bd5 0%,#7fb2e8 30%,#cfd8e3 52%,#ffd28a 74%,#ff8a3d 100%);
+  }
+  .t-mark{position:absolute;top:-7px;width:3px;height:30px;border-radius:2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+  .t-mark span{
+    position:absolute;top:-24px;left:50%;transform:translateX(-50%);white-space:nowrap;
+    font-size:11.5px;font-weight:800;background:rgba(7,10,15,.88);border:1px solid var(--line);
+    padding:2px 8px;border-radius:99px;
+  }
+  .t-mark.on{background:var(--blue-line)} .t-mark.on span{color:var(--blue-line);border-color:var(--blue-line)}
+  .t-mark.off{background:var(--heat)} .t-mark.off span{color:var(--heat);border-color:var(--heat)}
+  .t-mark.cabin{background:#fff;width:5px}
+  .t-mark.cabin span{color:#fff}
+  .t-scale{display:flex;justify-content:space-between;color:var(--sub);font-size:11.5px;margin-top:6px}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--sub)}
+  .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  @media (max-width:900px){
+    .app-main{grid-template-columns:1fr 1.4fr 1fr}
+    .side{padding:10px}.temp-big b{font-size:26px}.app-title{font-size:15px}
+    .sim-grid{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>🚗 Эмулятор приложения «Автоподогрев сидений»</h1>
+  <p class="hint">Это живая HTML-модель приложения из APK (тот же экран, что на магнитоле).
+    Покликайте по сиденьям, откройте <b>Настройки</b> и найдите новый слайдер
+    <b>«Порог включения»</b> — а внизу, в панели симуляции, меняйте температуру салона
+    и смотрите, как обогрев/вентиляция включаются по новым порогам.</p>
+
+  <!-- ================= DEVICE ================= -->
+  <div class="device" id="device">
+    <div class="app-header">
+      <span style="font-size:22px">💺</span>
+      <div>
+        <div class="app-title">Автоподогрев сидений</div>
+        <div class="app-ver">Версия 1.6 · обновлено: порог включения</div>
+      </div>
+      <button class="season-badge winter" id="seasonBadge" title="Сезон: по улице / зима / лето">Зима</button>
+      <button class="auto-pill on" id="autoPill">Автоматика включена</button>
+    </div>
+
+    <div class="app-main">
+      <!-- left -->
+      <div class="side left">
+        <div class="temp-row">
+          <div class="temp-big">Салон<b id="cabinBig">8.0 °C</b></div>
+          <div class="temp-big">Улица<b id="outsideBig">−2.0 °C</b></div>
+        </div>
+        <div class="status-box">
+          <div id="statusText">Ожидание запуска двигателя</div>
+          <div class="sub" id="statusSub"></div>
+        </div>
+        <span class="chip" id="engineChip"><span class="dot"></span><span id="engineChipText">Двигатель заглушен</span></span>
+        <span class="chip" id="tripChip">Поездка 00:00</span>
+        <div class="spacer"></div>
+        <button class="btn primary" id="btnSettings">⚙️ Настройки</button>
+        <button class="btn danger" id="btnStop">Выключить обогрев</button>
+        <button class="btn" id="btnCredits">Журнал и благодарности</button>
+      </div>
+
+      <!-- center cabin -->
+      <div class="cabin-wrap">
+        <div class="cabin-box" id="cabinBox">
+          <img src="cabin.png" alt="Салон автомобиля">
+          <div class="zone wheel" data-zone="wheel" style="left:28.5%;top:26.5%;width:16%;height:10%"><span class="zlabel" data-zlabel="wheel">Руль</span></div>
+          <div class="zone" data-zone="driver" style="left:24%;top:35.5%;width:23%;height:23%"><span class="zlabel" data-zlabel="driver">Водитель</span></div>
+          <div class="zone" data-zone="passenger" style="left:53%;top:35.5%;width:23%;height:23%"><span class="zlabel" data-zlabel="passenger">Пассажир</span></div>
+          <div class="zone" data-zone="rear_l" style="left:21%;top:61.5%;width:26%;height:26%"><span class="zlabel" data-zlabel="rear_l">Зад. левое</span></div>
+          <div class="zone" data-zone="rear_r" style="left:53%;top:61.5%;width:26%;height:26%"><span class="zlabel" data-zlabel="rear_r">Зад. правое</span></div>
+        </div>
+      </div>
+
+      <!-- right zone cards -->
+      <div class="side right" id="zoneCards"></div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <!-- settings modal -->
+    <div class="modal-bg" id="settingsModal">
+      <div class="modal">
+        <h2>Настройки</h2>
+        <p class="desc">Слайдеры порогов сохраняются сразу при отпускании, остальные настройки — кнопкой «Применить». Пороги зимы и лета задаются отдельно: сначала выберите сезон.</p>
+        <div class="seg" id="draftSeasonSeg">
+          <button data-w="1">❄️ Зима</button>
+          <button data-w="0">☀️ Лето</button>
+        </div>
+
+        <div id="zoneSettings"></div>
+
+        <div class="set-row">
+          <div class="lab"><span>Порог выключения</span><span class="val" id="offVal">20 °C</span></div>
+          <input type="range" id="offSlider" min="5" max="35" step="1" value="20">
+          <div class="range-ends"><span>5 °C</span><span>35 °C</span></div>
+          <div class="sub2">Как было в оригинале: при достижении этого порога всё выключается до конца поездки.</div>
+        </div>
+
+        <div class="set-row highlight">
+          <div class="lab"><span>Порог включения<span class="new-badge">НОВОЕ</span></span><span class="val blue" id="onVal">20 °C</span></div>
+          <input type="range" class="blue" id="onSlider" min="5" max="35" step="1" value="20">
+          <div class="range-ends"><span>5 °C</span><span>35 °C</span></div>
+          <div class="sub2" id="onHint">Зима: обогрев включается, только если в салоне холоднее этого порога.</div>
+          <div class="sub2" id="onEffective"></div>
+        </div>
+
+        <div class="set-row">
+          <div class="lab"><span>Режим циклов</span></div>
+          <div class="seg" id="cyclesSeg">
+            <button data-c="1">Один цикл</button>
+            <button data-c="2">Два цикла</button>
+          </div>
+          <div class="stepper" style="margin-top:6px">
+            <span style="color:var(--sub);font-size:14px">Пауза между циклами</span>
+            <button id="pauseMinus">−</button><span class="v" id="pauseVal">10 мин</span><button id="pausePlus">+</button>
+          </div>
+        </div>
+
+        <label class="check-row"><input type="checkbox" id="wheelRepeat"> Повторять обогрев руля</label>
+        <label class="check-row"><input type="checkbox" id="verbose"> Подробный журнал на 1 час</label>
+
+        <div class="modal-foot">
+          <span class="dirty" id="dirtyLabel" style="visibility:hidden">Изменения не применены</span>
+          <button class="btn" id="btnCloseSettings">Закрыть</button>
+          <button class="btn primary" id="btnApply">Применить</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- credits modal -->
+    <div class="modal-bg" id="creditsModal">
+      <div class="modal" style="width:min(560px,94%)">
+        <h2>Благодарности</h2>
+        <p class="desc" style="margin-top:8px">Спасибо, что пользуетесь!<br>Приложение бесплатное, без рекламы и сбора данных.<br>Отзывы, пожелания и сообщения об ошибках — в Telegram или MAX.</p>
+        <div class="qr-row">
+          <figure><img src="qr_tg.png" alt="Telegram QR"><figcaption>Telegram<br>CHANGANGU_CS35PLUS</figcaption></figure>
+          <figure><img src="qr_max.png" alt="MAX QR"><figcaption>MAX</figcaption></figure>
+        </div>
+        <div class="sber">
+          <div style="font-weight:800">СБЕРБАНК · БЛАГОДАРНОСТЬ</div>
+          <div class="num">5469 5600 2245 2235</div>
+          <button class="btn primary" id="btnCopyNum" style="width:auto">Копировать номер</button>
+        </div>
+        <div class="modal-foot" style="justify-content:flex-end">
+          <button class="btn" id="btnCloseCredits">Закрыть</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SIMULATION ================= -->
+  <div class="sim">
+    <h3>🎛 Симуляция автомобиля <span style="color:var(--sub);font-weight:400">(не часть приложения — покрутите, чтобы увидеть логику)</span></h3>
+    <p class="sub">Заведите двигатель и меняйте температуру салона: приложение само включит обогрев, когда станет холоднее
+      <b>порога включения</b>, и выключит при <b>пороге выключения</b>. Летом — наоборот с вентиляцией.</p>
+    <div class="sim-grid">
+      <div class="sim-ctl"><label>🌡️ Температура салона</label>
+        <input type="range" id="simCabin" min="-20" max="40" step="0.5" value="8"><span class="v" id="simCabinV">8.0 °C</span></div>
+      <div class="sim-ctl"><label>🚗 Двигатель</label>
+        <label class="switch"><input type="checkbox" id="simEngine"><span class="tr"></span></label>
+        <span class="v" id="simEngineV" style="width:auto;text-align:left">заглушен</span></div>
+      <div class="sim-ctl"><label>🌤️ Температура улицы</label>
+        <input type="range" id="simOutside" min="-30" max="40" step="0.5" value="-2"><span class="v" id="simOutsideV">−2.0 °C</span></div>
+      <div class="sim-ctl"><label>📡 Данные температуры салона</label>
+        <label class="switch"><input type="checkbox" id="simTempData" checked><span class="tr"></span></label>
+        <span class="v" id="simTempDataV" style="width:auto;text-align:left">есть</span></div>
+    </div>
+    <div class="presets">
+      <button data-preset="cold">❄️ Зима: салон 18 °C</button>
+      <button data-preset="freeze">🥶 Салон остыл до 3 °C</button>
+      <button data-preset="warm">🔥 Салон прогрелся до 24 °C</button>
+      <button data-preset="hot">☀️ Лето: салон 32 °C</button>
+    </div>
+    <div class="thermo">
+      <div class="t-lab" id="thermoText"></div>
+      <div class="t-track" id="thermoTrack">
+        <div class="t-mark on" id="markOn"><span id="markOnLab">Вкл</span></div>
+        <div class="t-mark off" id="markOff"><span id="markOffLab">Выкл</span></div>
+        <div class="t-mark cabin" id="markCabin"><span id="markCabinLab">Салон</span></div>
+      </div>
+      <div class="t-scale"><span>−20 °C</span><span>0</span><span>20</span><span>40 °C</span></div>
+      <div class="legend">
+        <span><i style="background:var(--blue-line)"></i>Порог включения (новый)</span>
+        <span><i style="background:var(--heat)"></i>Порог выключения</span>
+        <span><i style="background:#fff"></i>Температура салона сейчас</span>
+      </div>
+    </div>
+  </div>
+  <p class="hint" style="margin-top:16px">Эмулятор собран по разобранному APK (AutoSeatHeat 1.6 + порог включения).
+    Реальное приложение работает на штатной магнитоле Changan и общается с автомобилем по сервису <span style="font-family:monospace">virtualcar_service</span> — здесь всё это заменено симуляцией.</p>
+</div>
+
+<script>
+"use strict";
+/* ---------------- state (mirrors Profile prefs + AutoSeatService) ---------------- */
+const ZONES = [
+  {id:"wheel",     title:"Руль",              sub:"",           def:1, vent:false},
+  {id:"driver",    title:"Переднее левое",    sub:"Водитель",   def:3, vent:true },
+  {id:"passenger", title:"Переднее правое",   sub:"Пассажир",   def:3, vent:true },
+  {id:"rear_l",    title:"Заднее левое",      sub:"",           def:2, vent:false},
+  {id:"rear_r",    title:"Заднее правое",     sub:"",           def:2, vent:false},
+];
+const PAUSES = [2,3,4,5,6,7,8,9,10,15,20,25,30];
+const S = {
+  auto:true, seasonMode:0,           // 0=по улице, 1=зима, 2=лето
+  engine:false, engineConfirmed:false, engineTicks:0,
+  cabin:8, outside:-2, tempData:true,
+  off:{winter:20, summer:25},
+  on:{winter:null, summer:null},     // null = не задано, fallback = off (как в Profile.onTemp)
+  savedLevels:{wheel:1,driver:3,passenger:3,rear_l:2,rear_r:2},
+  cycles:1, pause:10, wheelRepeat:false, verbose:false,
+  // runtime
+  started:false, thresholdReached:false, reachedCount:0, thrAtReach:null,
+  stoppedForTrip:false, tripSec:0, zones:{wheel:0,driver:0,passenger:0,rear_l:0,rear_r:0},
+  manual:{},
+};
+const effOn = w => S.on[w] !== null ? S.on[w] : S.off[w];
+const winterNow = () => S.seasonMode===1 ? true : S.seasonMode===2 ? false : S.outside <= 5;
+const fmtT = v => (v<0?"−":"") + Math.abs(v).toFixed(1).replace(".",",") + " °C";
+const $ = id => document.getElementById(id);
+
+/* ---------------- toast (showNote) ---------------- */
+let toastTimer=null;
+function showNote(msg){
+  const t=$("toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),2600);
+}
+
+/* ---------------- zone cards ---------------- */
+function renderCards(){
+  const w=winterNow();
+  $("zoneCards").innerHTML = ZONES.map(z=>{
+    const lvl=S.zones[z.id];
+    const kind = lvl>0 ? (w?"heat":"vent") : "";
+    const bars = [1,2,3].map(i=>`<i class="${lvl>=i?kind:""}"></i>`).join("");
+    const lvlTxt = lvl===0 ? "Выкл" : "Ур. "+lvl;
+    return `<div class="card" data-zone-card="${z.id}">
+      <span class="lvl ${kind}">${lvlTxt}</span>
+      <div class="t">${z.title}</div>
+      ${z.sub?`<div class="s">${z.sub}</div>`:""}
+      <div class="bars">${bars}</div>
+    </div>`;
+  }).join("");
+  document.querySelectorAll("[data-zone-card]").forEach(c=>{
+    c.addEventListener("click",()=>cycleZone(c.dataset.zoneCard));
+  });
+}
+function renderZonesOverlay(){
+  const w=winterNow();
+  document.querySelectorAll(".zone").forEach(el=>{
+    const id=el.dataset.zone, lvl=S.zones[id];
+    el.className = "zone"+(id==="wheel"?" wheel":"")+(lvl>0?` ${w?"heat":"vent"}${Math.min(lvl,3)}`:"");
+    const z=ZONES.find(x=>x.id===id);
+    const lab=el.querySelector(".zlabel");
+    lab.textContent = z.title + (lvl>0 ? ` · ${w?"обогрев":"вент."} ${lvl}` : "");
+  });
+}
+function cycleZone(id){
+  const w=winterNow();
+  const z=ZONES.find(x=>x.id===id);
+  if(!w && !z.vent){ showNote("У этой зоны нет вентиляции"); return; }
+  const max = w ? 3 : 2;
+  S.zones[id] = (S.zones[id]+1) > max ? 0 : S.zones[id]+1;
+  S.manual[id]=true;
+  showNote(`${z.title}: вручную ${S.zones[id]===0?"выключено":"уровень "+S.zones[id]}`);
+  renderCards(); renderZonesOverlay();
+}
+document.querySelectorAll(".zone").forEach(el=>{
+  el.addEventListener("click",()=>cycleZone(el.dataset.zone));
+});
+
+/* ---------------- automation (climateStep, simplified) ---------------- */
+function startAll(reason){
+  const w=winterNow();
+  S.started=true; S.thresholdReached=false; S.reachedCount=0;
+  ZONES.forEach(z=>{
+    if(S.manual[z.id]) return;
+    if(w){ S.zones[z.id]=S.savedLevels[z.id]; }
+    else { S.zones[z.id]= z.vent ? Math.min(2,S.savedLevels[z.id]) : 0; }
+  });
+  logLine(`${reason}: ${w?"зима":"лето"}, салон ${fmtT(S.cabin)}, включение ${effOn(w?"winter":"summer")} °C, выключение ${S.off[w?"winter":"summer"]} °C`);
+}
+function switchOffAll(){
+  ZONES.forEach(z=>{ S.zones[z.id]=0; });
+}
+function restartCycle(reason){
+  S.stoppedForTrip=false; S.thresholdReached=false; S.reachedCount=0; S.started=false;
+  S.manual={};
+  const w=winterNow(), need = w ? S.cabin < effOn("winter") : S.cabin > effOn("summer");
+  if(need && S.engineConfirmed){ startAll(reason); }
+  else { switchOffAll(); }
+  renderAll();
+}
+let logBuf=[];
+function logLine(s){ logBuf.push(s); if(logBuf.length>60) logBuf.shift(); }
+
+function climateStep(){
+  if(!S.tempData) return;
+  if(!S.auto) return;
+  const w=winterNow();
+  const off=S.off[w?"winter":"summer"], on=effOn(w?"winter":"summer");
+  const need = w ? S.cabin < on : S.cabin > on;
+  if(S.stoppedForTrip) return;
+  if(!S.started){
+    if(need && S.engineConfirmed) startAll("старт поездки");
+  } else if(!S.thresholdReached){
+    const reached = w ? S.cabin >= off : S.cabin <= off;
+    if(reached){
+      S.reachedCount++;
+      if(S.reachedCount>=2){
+        S.thresholdReached=true; S.thrAtReach=off;
+        switchOffAll();
+        logLine(`порог ${off} °C достигнут (салон ${fmtT(S.cabin)}) — всё выключаем до конца поездки`);
+      }
+    } else S.reachedCount=0;
+  } else if(need){
+    const raised = w ? off > S.thrAtReach : off < S.thrAtReach;
+    if(raised) restartCycle("порог поднят");
+  }
+}
+
+/* ---------------- status rendering ---------------- */
+function statusInfo(){
+  const w=winterNow();
+  if(!S.auto) return ["Автоматика выключена","вручную: "+activeZonesText()];
+  if(S.stoppedForTrip) return [w?"Обогрев выключен до следующей поездки":"Вентиляция выключена до следующей поездки",""];
+  if(!S.tempData) return ["Ждём температуру салона","нет данных — автоматика ждёт и ничего не включает"];
+  if(!S.engineConfirmed) return ["Ожидание запуска двигателя","заведите двигатель — поездка начнётся по оборотам"];
+  if(S.thresholdReached) return [w?"Порог достигнут — салон прогрет":"Порог достигнут — салон остыл",`всё выключено до конца поездки (порог выключения ${S.off[w?"winter":"summer"]} °C)`];
+  if(S.started) return [w?"Обогрев работает":"Вентиляция работает",`до порога выключения ${S.off[w?"winter":"summer"]} °C · салон ${fmtT(S.cabin)}`];
+  if(w) return ["Салон теплее порога включения — обогрев не нужен",`включение при < ${effOn("winter")} °C · выключение при ${S.off.winter} °C`];
+  return ["Салон холоднее порога включения — вентиляция не нужна",`включение при > ${effOn("summer")} °C · выключение при ${S.off.summer} °C`];
+}
+function activeZonesText(){
+  const on=ZONES.filter(z=>S.zones[z.id]>0).map(z=>z.title.toLowerCase()+"="+S.zones[z.id]);
+  return on.length?on.join(", "):"всё выключено";
+}
+function renderStatus(){
+  const [main,sub]=statusInfo();
+  $("statusText").textContent=main; $("statusSub").textContent=sub;
+  const w=winterNow();
+  const badge=$("seasonBadge");
+  badge.textContent = S.seasonMode===1 ? "Включена зима" : S.seasonMode===2 ? "Включено лето" : (w?"Зима (по улице)":"Лето (по улице)");
+  badge.className = "season-badge " + (w?"winter":"summer");
+  $("autoPill").textContent = S.auto ? "Автоматика включена" : "Автоматика выключена";
+  $("autoPill").className = "auto-pill" + (S.auto?" on":"");
+  $("engineChip").className = "chip" + (S.engineConfirmed?" on":"");
+  $("engineChipText").textContent = S.engineConfirmed ? "Двигатель запущен · ~950 об/мин" : S.engine ? "Проверка запуска двигателя…" : "Двигатель заглушен";
+  const mm=String(Math.floor(S.tripSec/60)).padStart(2,"0"), ss=String(S.tripSec%60).padStart(2,"0");
+  $("tripChip").textContent = S.engineConfirmed ? `Поездка ${mm}:${ss}` : "Поездка —";
+  const stop=$("btnStop");
+  stop.textContent = S.stoppedForTrip ? "Выключено до конца поездки" : (w?"Выключить обогрев":"Выключить вентиляцию");
+  stop.disabled = S.stoppedForTrip || !S.engineConfirmed;
+  $("cabinBig").textContent = S.tempData ? fmtT(S.cabin) : "—";
+  $("outsideBig").textContent = fmtT(S.outside);
+}
+function renderThermo(){
+  const w=winterNow();
+  const on=effOn(w?"winter":"summer"), off=S.off[w?"winter":"summer"];
+  const pct=v=>Math.max(0,Math.min(100,((v+20)/60)*100))+"%";
+  $("markOn").style.left=pct(on); $("markOff").style.left=pct(off); $("markCabin").style.left=pct(S.cabin);
+  $("markOnLab").textContent=`Вкл ${on} °C`; $("markOffLab").textContent=`Выкл ${off} °C`;
+  $("markCabinLab").textContent=`Салон ${fmtT(S.cabin)}`;
+  $("thermoText").innerHTML = w
+    ? `<b>Зима:</b> обогрев включается при температуре салона <b>ниже ${on} °C</b> и выключается при <b>${off} °C</b>. Сейчас в салоне <b>${fmtT(S.cabin)}</b> — ${S.cabin<on?"обогрев нужен":"обогрев не нужен"}.`
+    : `<b>Лето:</b> вентиляция включается при температуре салона <b>выше ${on} °C</b> и выключается при <b>${off} °C</b>. Сейчас в салоне <b>${fmtT(S.cabin)}</b> — ${S.cabin>on?"вентиляция нужна":"вентиляция не нужна"}.`;
+}
+function renderAll(){ renderCards(); renderZonesOverlay(); renderStatus(); renderThermo(); }
+
+/* ---------------- main controls ---------------- */
+$("seasonBadge").addEventListener("click",()=>{
+  S.seasonMode = (S.seasonMode+1)%3;
+  S.manual={};
+  showNote("Сезон: " + (S.seasonMode===1?"зима вручную":S.seasonMode===2?"лето вручную":"по улице"));
+  renderAll();
+});
+$("autoPill").addEventListener("click",()=>{
+  S.auto=!S.auto;
+  if(!S.auto){ switchOffAll(); S.started=false; }
+  showNote(S.auto?"Автоматика включена":"Автоматика выключена");
+  renderAll();
+});
+$("btnStop").addEventListener("click",()=>{
+  S.stoppedForTrip=true; switchOffAll();
+  showNote(winterNow()?"Обогрев выключен до следующей поездки":"Вентиляция выключена до следующей поездки");
+  renderAll();
+});
+
+/* ---------------- settings ---------------- */
+let draftSeasonWinter=true, draftLevels={}, dirty=false;
+function effOnText(w){ return effOn(w); }
+function refreshSettingsLabels(){
+  const wKey=draftSeasonWinter?"winter":"summer";
+  $("offVal").textContent = S.off[wKey]+" °C";
+  $("onVal").textContent = effOn(wKey)+" °C";
+  $("offSlider").value = S.off[wKey];
+  $("onSlider").value = effOn(wKey);
+  $("onHint").textContent = draftSeasonWinter
+    ? "Зима: обогрев включается, только если в салоне холоднее этого порога."
+    : "Лето: вентиляция включается, только если в салоне теплее этого порога.";
+  $("onEffective").textContent =
+    `Сейчас: зима — включение при < ${effOn("winter")} °C (выключение ${S.off.winter} °C), лето — включение при > ${effOn("summer")} °C (выключение ${S.off.summer} °C).` +
+    ((S.on.winter===null||S.on.summer===null) ? " Курсивом не задан — пока равен порогу выключения." : "");
+  document.querySelectorAll("#draftSeasonSeg button").forEach(b=>{
+    b.classList.toggle("sel", (b.dataset.w==="1")===draftSeasonWinter);
+  });
+  document.querySelectorAll("#cyclesSeg button").forEach(b=>{
+    b.classList.toggle("sel", +b.dataset.c===S.cycles);
+  });
+  $("pauseVal").textContent = S.pause+" мин";
+  $("wheelRepeat").checked=S.wheelRepeat; $("verbose").checked=S.verbose;
+}
+function renderZoneSettings(){
+  $("zoneSettings").innerHTML = ZONES.map(z=>`
+    <div class="set-row">
+      <div class="lab"><span>${z.title}${z.sub?` <span style="color:var(--sub);font-weight:400">· ${z.sub}</span>`:""}</span><span class="val" id="zl-${z.id}">Ур. ${draftLevels[z.id]}</span></div>
+      <input type="range" min="0" max="3" step="1" value="${draftLevels[z.id]}" data-zslider="${z.id}">
+      <div class="range-ends"><span>Выкл</span><span>Макс</span></div>
+    </div>`).join("");
+  document.querySelectorAll("[data-zslider]").forEach(r=>{
+    r.addEventListener("input",()=>{
+      draftLevels[r.dataset.zslider]=+r.value;
+      $("zl-"+r.dataset.zslider).textContent="Ур. "+r.value;
+      setDirty(true);
+    });
+  });
+}
+function setDirty(d){
+  dirty=d;
+  $("dirtyLabel").style.visibility = d?"visible":"hidden";
+  $("btnApply").disabled=!d;
+  $("btnApply").style.opacity = d?"1":".5";
+}
+function openSettings(){
+  draftSeasonWinter = winterNow();
+  draftLevels = {...S.savedLevels};
+  renderZoneSettings(); refreshSettingsLabels(); setDirty(false);
+  $("settingsModal").classList.add("open");
+}
+$("btnSettings").addEventListener("click",openSettings);
+$("btnCloseSettings").addEventListener("click",()=>$("settingsModal").classList.remove("open"));
+document.querySelectorAll("#draftSeasonSeg button").forEach(b=>{
+  b.addEventListener("click",()=>{ draftSeasonWinter = b.dataset.w==="1"; refreshSettingsLabels(); });
+});
+document.querySelectorAll("#cyclesSeg button").forEach(b=>{
+  b.addEventListener("click",()=>{ S.cycles=+b.dataset.c; refreshSettingsLabels(); });
+});
+$("pauseMinus").addEventListener("click",()=>{
+  const i=Math.max(0,PAUSES.indexOf(S.pause)-1); S.pause=PAUSES[i]; refreshSettingsLabels();
+});
+$("pausePlus").addEventListener("click",()=>{
+  const i=Math.min(PAUSES.length-1,PAUSES.indexOf(S.pause)+1); S.pause=PAUSES[i]; refreshSettingsLabels();
+});
+$("wheelRepeat").addEventListener("change",e=>S.wheelRepeat=e.target.checked);
+$("verbose").addEventListener("change",e=>S.verbose=e.target.checked);
+/* off threshold: saves immediately, no cycle restart (as in original) */
+$("offSlider").addEventListener("change",e=>{
+  const v=+e.target.value, k=draftSeasonWinter?"winter":"summer";
+  S.off[k]=v; refreshSettingsLabels(); renderAll();
+  showNote(`Порог ${draftSeasonWinter?"зимы":"лета"} ${v} °C сохранён`);
+});
+/* on threshold: NEW — saves and immediately re-evaluates (restartCycle) */
+$("onSlider").addEventListener("change",e=>{
+  const v=+e.target.value, k=draftSeasonWinter?"winter":"summer";
+  S.on[k]=v; refreshSettingsLabels();
+  showNote(`Порог включения ${draftSeasonWinter?"зимы":"лета"} ${v} °C сохранён`);
+  restartCycle("применение настроек");
+});
+$("btnApply").addEventListener("click",()=>{
+  S.savedLevels={...draftLevels};
+  setDirty(false);
+  $("settingsModal").classList.remove("open");
+  showNote("Настройки сохранены, цикл начнётся заново");
+  restartCycle("применение настроек");
+});
+
+/* ---------------- credits ---------------- */
+$("btnCredits").addEventListener("click",()=>$("creditsModal").classList.add("open"));
+$("btnCloseCredits").addEventListener("click",()=>$("creditsModal").classList.remove("open"));
+$("btnCopyNum").addEventListener("click",async()=>{
+  try{ await navigator.clipboard.writeText("5469 5600 2245 2235"); }catch(e){}
+  showNote("Номер скопирован");
+});
+
+/* ---------------- simulation controls ---------------- */
+$("simCabin").addEventListener("input",e=>{ S.cabin=+e.target.value; $("simCabinV").textContent=fmtT(S.cabin); renderThermo(); renderStatus(); });
+$("simOutside").addEventListener("input",e=>{ S.outside=+e.target.value; $("simOutsideV").textContent=fmtT(S.outside); renderAll(); });
+$("simEngine").addEventListener("change",e=>{
+  S.engine=e.target.checked;
+  $("simEngineV").textContent=S.engine?"запущен":"заглушен";
+  if(S.engine){ S.engineTicks=0; S.tripSec=0; }
+  else { S.engineConfirmed=false; S.started=false; S.thresholdReached=false; S.reachedCount=0; S.stoppedForTrip=false; S.manual={}; switchOffAll(); }
+  renderAll();
+});
+$("simTempData").addEventListener("change",e=>{
+  S.tempData=e.target.checked;
+  $("simTempDataV").textContent=S.tempData?"есть":"нет данных";
+  renderAll();
+});
+document.querySelectorAll("[data-preset]").forEach(b=>{
+  b.addEventListener("click",()=>{
+    const p=b.dataset.preset;
+    const set=(c,o,eng,mode)=>{
+      S.cabin=c; S.outside=o; S.seasonMode=mode;
+      $("simCabin").value=c; $("simCabinV").textContent=fmtT(c);
+      $("simOutside").value=o; $("simOutsideV").textContent=fmtT(o);
+      if(S.engine!==eng){ $("simEngine").checked=eng; $("simEngine").dispatchEvent(new Event("change")); }
+      renderAll();
+    };
+    if(p==="cold") set(18,-5,true,0);
+    if(p==="freeze") set(3,-8,true,0);
+    if(p==="warm") set(24,-2,true,0);
+    if(p==="hot") set(32,28,true,2);
+  });
+});
+
+/* ---------------- main tick (1 sec) ---------------- */
+setInterval(()=>{
+  if(S.engine && !S.engineConfirmed){
+    S.engineTicks++;
+    if(S.engineTicks>=2){ S.engineConfirmed=true; S.started=false; S.thresholdReached=false; S.stoppedForTrip=false; S.manual={}; }
+  }
+  if(S.engineConfirmed) S.tripSec++;
+  climateStep();
+  renderAll();
+},1000);
+
+renderAll();
+</script>
+</body>
+</html>
