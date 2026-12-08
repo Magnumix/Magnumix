@@ -58,7 +58,15 @@ class StringPool:
                     end = data.index(b"\x00", p)
                     self.strings.append(data[p:end].decode("utf-8", "replace"))
                 else:
-                    ln, p2 = _uleb(data, p)
+                    # UTF-16 length: u16le, with high bit meaning a second u16 follows
+                    first, = struct.unpack_from("<H", data, p)
+                    if first & 0x8000:
+                        second, = struct.unpack_from("<H", data, p + 2)
+                        ln = ((first & 0x7FFF) << 16) | second
+                        p2 = p + 4
+                    else:
+                        ln = first
+                        p2 = p + 2
                     raw = data[p2:p2 + ln * 2]
                     self.strings.append(raw.decode("utf-16-le", "replace"))
             except Exception:
@@ -103,7 +111,7 @@ def parse_axml(data):
             break
         if ctype == 0x0001 and pool is None:
             pool = StringPool(data, off)
-        elif ctype == 0x0104:  # START_ELEMENT
+        elif ctype == 0x0102:  # START_ELEMENT (0x0100/0x0101 = start/end namespace)
             # header(8) line(4) comment(4) ns(4) name(4) attrStart(2) attrSize(2)
             # attrCount(2) idIdx(2) classIdx(2) styleIdx(2)
             ns, name_idx = struct.unpack_from("<II", data, off + 16)
@@ -123,7 +131,7 @@ def parse_axml(data):
             elements.append({"name": pool.get(name_idx) if pool else str(name_idx),
                              "attrs": attrs, "attr_list": attr_list, "depth": depth})
             depth += 1
-        elif ctype == 0x0105:  # END_ELEMENT
+        elif ctype == 0x0103:  # END_ELEMENT
             depth = max(0, depth - 1)
         off += size
     return elements, (pool.strings if pool else [])
@@ -136,7 +144,11 @@ def manifest_summary(data):
         return out
     for el in elements:
         out["elements"].append({"tag": el["name"], "attrs": el["attrs"]})
-    root = elements[0]["attrs"] if elements else {}
+    def _local(attrs):
+        # keys are "http://schemas.android.com/apk/res/android:name" -> "name"
+        return {k.rsplit(":", 1)[-1]: v for k, v in attrs.items()}
+
+    root = _local(elements[0]["attrs"]) if elements else {}
     out["package"] = root.get("package")
     out["versionCode"] = root.get("versionCode")
     out["versionName"] = root.get("versionName")
@@ -144,7 +156,7 @@ def manifest_summary(data):
     out["platformBuildVersionName"] = root.get("platformBuildVersionName")
 
     def find(tag):
-        return [e["attrs"] for e in elements if e["name"] == tag]
+        return [_local(e["attrs"]) for e in elements if e["name"] == tag]
 
     out["uses-sdk"] = find("uses-sdk")
     out["permissions"] = sorted({a.get("name") for a in find("uses-permission") if a.get("name")})
@@ -155,21 +167,19 @@ def manifest_summary(data):
     out["components"] = comps
     apps = find("application")
     out["application"] = apps[0] if apps else {}
-    # launcher: activity with MAIN + LAUNCHER intent-filter
+    # launcher: activity whose intent-filter has MAIN + LAUNCHER
     launcher = []
     cur = None
-    in_filter = False
+    seen_main = False
     for el in elements:
+        attrs = _local(el["attrs"])
         if el["name"] in ("activity", "activity-alias"):
-            cur = el["attrs"].get("name")
-        elif el["name"] == "intent-filter" and el["depth"] == 2:
-            in_filter = True
-        elif el["name"] == "action" and in_filter and el["attrs"].get("name") == "android.intent.action.MAIN":
-            pass
-        elif el["name"] == "category" and in_filter and el["attrs"].get("name") == "android.intent.category.LAUNCHER" and cur:
+            cur = attrs.get("name")
+            seen_main = False
+        elif el["name"] == "action" and attrs.get("name") == "android.intent.action.MAIN":
+            seen_main = True
+        elif el["name"] == "category" and attrs.get("name") == "android.intent.category.LAUNCHER" and cur and seen_main:
             launcher.append(cur)
-        elif el["name"] == "intent-filter" and el["depth"] == 1:
-            in_filter = False
     out["launcher_activities"] = launcher
     return out
 
