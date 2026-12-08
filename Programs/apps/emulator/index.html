@@ -142,12 +142,18 @@
   .modal-foot{display:flex;align-items:center;gap:12px;margin-top:16px}
   .dirty{color:#ffb3b3;font-size:13.5px;flex:1}
   .modal-foot .btn{width:auto;padding:12px 22px}
-  .qr-row{display:flex;gap:18px;justify-content:center;text-align:center;margin:16px 0}
-  .qr-row figure{margin:0}
-  .qr-row img{width:150px;height:150px;border-radius:14px;background:#fff;padding:6px}
-  .qr-row figcaption{margin-top:8px;font-size:13.5px;color:var(--sub);font-weight:700}
-  .sber{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center;margin-top:14px}
-  .sber .num{font-size:21px;font-weight:800;letter-spacing:.06em;margin:8px 0 12px}
+  .signature{text-align:center;color:var(--sub);font-size:13.5px;padding:6px 0 2px}
+  .home-strip{display:flex;align-items:center;gap:14px;margin:0 auto 14px;max-width:900px}
+  .home-label{color:var(--sub);font-size:14px;white-space:nowrap}
+  .home-widget{
+    flex:1;background:var(--panel);border:1.5px solid #354357;border-radius:18px;color:var(--text);
+    padding:14px 18px;font-size:17px;font-weight:800;cursor:pointer;text-align:center;line-height:1.3;
+    box-shadow:0 10px 26px rgba(0,0,0,.45);font-family:inherit;
+  }
+  .home-widget span{display:block;font-size:13px;font-weight:600;color:var(--sub);margin-top:3px}
+  .home-widget:hover{border-color:var(--blue-line)}
+  .device.pulse{animation:pulseRing 1.1s ease}
+  @keyframes pulseRing{0%{box-shadow:0 0 0 0 rgba(130,184,255,.85)}100%{box-shadow:0 0 0 28px rgba(130,184,255,0)}}
   /* ---------- simulation panel ---------- */
   .sim{
     margin:22px auto 0;max-width:1100px;background:#0d1420;border:1.5px dashed #3d5a80;border-radius:18px;padding:18px 20px;
@@ -199,9 +205,16 @@
 <div class="page">
   <h1>🚗 Эмулятор приложения «Автоподогрев сидений»</h1>
   <p class="hint">Это живая HTML-модель приложения из APK (тот же экран, что на магнитоле).
+    Сверху — виджет с главного экрана ГУ: нажмите на него, и окно приложения откроется.
     Покликайте по сиденьям, откройте <b>Настройки</b> и найдите новый слайдер
     <b>«Порог включения»</b> — а внизу, в панели симуляции, меняйте температуру салона
     и смотрите, как обогрев/вентиляция включаются по новым порогам.</p>
+
+  <!-- home-screen widget (ГУ) -->
+  <div class="home-strip">
+    <span class="home-label">🏠 Главный экран ГУ:</span>
+    <button class="home-widget" id="homeWidget">💺 Автоподогрев сидений<span>Нажмите, чтобы открыть</span></button>
+  </div>
 
   <!-- ================= DEVICE ================= -->
   <div class="device" id="device">
@@ -231,7 +244,7 @@
         <div class="spacer"></div>
         <button class="btn primary" id="btnSettings">⚙️ Настройки</button>
         <button class="btn danger" id="btnStop">Выключить обогрев</button>
-        <button class="btn" id="btnCredits">Журнал и благодарности</button>
+        <div class="signature">Разработал КАС</div>
       </div>
 
       <!-- center cabin -->
@@ -302,25 +315,6 @@
       </div>
     </div>
 
-    <!-- credits modal -->
-    <div class="modal-bg" id="creditsModal">
-      <div class="modal" style="width:min(560px,94%)">
-        <h2>Благодарности</h2>
-        <p class="desc" style="margin-top:8px">Спасибо, что пользуетесь!<br>Приложение бесплатное, без рекламы и сбора данных.<br>Отзывы, пожелания и сообщения об ошибках — в Telegram или MAX.</p>
-        <div class="qr-row">
-          <figure><img src="qr_tg.png" alt="Telegram QR"><figcaption>Telegram<br>CHANGANGU_CS35PLUS</figcaption></figure>
-          <figure><img src="qr_max.png" alt="MAX QR"><figcaption>MAX</figcaption></figure>
-        </div>
-        <div class="sber">
-          <div style="font-weight:800">СБЕРБАНК · БЛАГОДАРНОСТЬ</div>
-          <div class="num">5469 5600 2245 2235</div>
-          <button class="btn primary" id="btnCopyNum" style="width:auto">Копировать номер</button>
-        </div>
-        <div class="modal-foot" style="justify-content:flex-end">
-          <button class="btn" id="btnCloseCredits">Закрыть</button>
-        </div>
-      </div>
-    </div>
   </div>
 
   <!-- ================= SIMULATION ================= -->
@@ -651,12 +645,12 @@ $("btnApply").addEventListener("click",()=>{
   restartCycle("применение настроек");
 });
 
-/* ---------------- credits ---------------- */
-$("btnCredits").addEventListener("click",()=>$("creditsModal").classList.add("open"));
-$("btnCloseCredits").addEventListener("click",()=>$("creditsModal").classList.remove("open"));
-$("btnCopyNum").addEventListener("click",async()=>{
-  try{ await navigator.clipboard.writeText("5469 5600 2245 2235"); }catch(e){}
-  showNote("Номер скопирован");
+/* ---------------- home-screen widget ---------------- */
+$("homeWidget").addEventListener("click",()=>{
+  const d=$("device");
+  d.scrollIntoView({behavior:"smooth",block:"center"});
+  d.classList.remove("pulse"); void d.offsetWidth; d.classList.add("pulse");
+  showNote("Приложение открыто с главного экрана ГУ");
 });
 
 /* ---------------- simulation controls ---------------- */

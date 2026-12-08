@@ -651,4 +651,219 @@ patch("MainActivity.smali",
     invoke-virtual {v1, v0}, Landroid/widget/TextView;->setAlpha(F)V''')
 print("patched MainActivity stopBtn: always enabled")
 
+# ------------------------------------- widget + «Разработал КАС» (credits out)
+# Home-screen AppWidget (StopWidgetProvider) opening MainActivity, and removal
+# of the "Журнал и благодарности" settings section: title becomes
+# "Разработал КАС", its buttons are not added to the layout, listeners $26/$27
+# become no-ops, CreditsActivity + QR assets are deleted.
+DECODED = ROOT.parents[3]
+
+WIDGET_PROVIDER = '''.class public Lru/chanuni/autoseat/StopWidgetProvider;
+.super Landroid/appwidget/AppWidgetProvider;
+.source "StopWidgetProvider.java"
+
+.method public constructor <init>()V
+    .locals 0
+
+    invoke-direct {p0}, Landroid/appwidget/AppWidgetProvider;-><init>()V
+
+    return-void
+.end method
+
+.method public onUpdate(Landroid/content/Context;Landroid/appwidget/AppWidgetManager;[I)V
+    .locals 7
+
+    const/4 v0, 0x0
+
+    :goto_0
+    array-length v1, p3
+
+    if-ge v0, v1, :cond_0
+
+    aget v1, p3, v0
+
+    invoke-virtual {p1}, Landroid/content/Context;->getPackageName()Ljava/lang/String;
+
+    move-result-object v2
+
+    invoke-virtual {p1}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
+
+    move-result-object v3
+
+    const-string v4, "widget_stop"
+
+    const-string v5, "layout"
+
+    invoke-virtual {v3, v4, v5, v2}, Landroid/content/res/Resources;->getIdentifier(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I
+
+    move-result v3
+
+    new-instance v4, Landroid/widget/RemoteViews;
+
+    invoke-direct {v4, v2, v3}, Landroid/widget/RemoteViews;-><init>(Ljava/lang/String;I)V
+
+    invoke-virtual {p1}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
+
+    move-result-object v3
+
+    const-string v5, "widget_root"
+
+    const-string v6, "id"
+
+    invoke-virtual {v3, v5, v6, v2}, Landroid/content/res/Resources;->getIdentifier(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I
+
+    move-result v3
+
+    new-instance v5, Landroid/content/Intent;
+
+    const-class v6, Lru/chanuni/autoseat/MainActivity;
+
+    invoke-direct {v5, p1, v6}, Landroid/content/Intent;-><init>(Landroid/content/Context;Ljava/lang/Class;)V
+
+    const v6, 0x14000000
+
+    invoke-virtual {v5, v6}, Landroid/content/Intent;->addFlags(I)Landroid/content/Intent;
+
+    const v6, 0x8000000
+
+    invoke-static {p1, v1, v5, v6}, Landroid/app/PendingIntent;->getActivity(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;
+
+    move-result-object v5
+
+    invoke-virtual {v4, v3, v5}, Landroid/widget/RemoteViews;->setOnClickPendingIntent(ILandroid/app/PendingIntent;)V
+
+    invoke-virtual {p2, v1, v4}, Landroid/appwidget/AppWidgetManager;->updateAppWidget(ILandroid/widget/RemoteViews;)V
+
+    add-int/lit8 v0, v0, 0x1
+
+    goto :goto_0
+
+    :cond_0
+    return-void
+.end method
+'''
+
+WIDGET_LAYOUT = '''<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="12dp">
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Автоподогрев сидений"
+        android:textColor="#eef3fb"
+        android:textSize="17sp"
+        android:textStyle="bold" />
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Нажмите, чтобы открыть"
+        android:textColor="#b6c4d5"
+        android:textSize="13sp" />
+</LinearLayout>
+'''
+
+WIDGET_BG = '''<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#151d29" />
+    <corners android:radius="18dp" />
+    <stroke android:width="1.5dp" android:color="#354357" />
+</shape>
+'''
+
+WIDGET_INFO = '''<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/app_name"
+    android:initialLayout="@layout/widget_stop"
+    android:minHeight="90dp"
+    android:minWidth="200dp"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />
+'''
+
+def patch_path(path, old, new, count=1):
+    txt = path.read_text(encoding="utf-8")
+    n = txt.count(old)
+    assert n == count, f"{path}: expected {count}, found {n} for:\n{old[:200]}"
+    path.write_text(txt.replace(old, new, count), encoding="utf-8")
+    print(f"patched {path.name}: {old.strip().splitlines()[0][:70]}...")
+
+def noop_onclick(fname):
+    p = ROOT / fname
+    txt = p.read_text(encoding="utf-8")
+    s = txt.index(".method public onClick")
+    e = txt.index(".end method", s) + len(".end method")
+    new_method = (".method public onClick(Landroid/view/View;)V\n"
+                  "    .locals 0\n\n"
+                  "    return-void\n"
+                  ".end method")
+    p.write_text(txt[:s] + new_method + txt[e:], encoding="utf-8")
+    print(f"no-op onClick in {fname}")
+
+# settings section title -> signature
+patch("MainActivity.smali",
+    r'''const-string v2, "\u0416\u0443\u0440\u043d\u0430\u043b \u0438 \u0431\u043b\u0430\u0433\u043e\u0434\u0430\u0440\u043d\u043e\u0441\u0442\u0438"''',
+    r'''const-string v2, "\u0420\u0430\u0437\u0440\u0430\u0431\u043e\u0442\u0430\u043b \u041a\u0410\u0421"''')
+
+# hide both buttons of that section (don't addView), listeners -> no-op
+patch("MainActivity.smali",
+'''    .line 930
+    invoke-virtual {v2, v4, v5}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
+
+    .line 937
+    new-instance v8, Lru/chanuni/autoseat/MainActivity$27;''',
+'''    .line 930
+    nop
+
+    .line 937
+    new-instance v8, Lru/chanuni/autoseat/MainActivity$27;''')
+
+patch("MainActivity.smali",
+'''    .line 937
+    invoke-virtual {v2, v4, v5}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
+
+    .line 942''',
+'''    .line 937
+    nop
+
+    .line 942''')
+
+noop_onclick("MainActivity$26.smali")
+noop_onclick("MainActivity$27.smali")
+
+# widget provider + resources
+(ROOT / "StopWidgetProvider.smali").write_text(WIDGET_PROVIDER, encoding="utf-8")
+(DECODED / "res/layout").mkdir(exist_ok=True)
+(DECODED / "res/drawable").mkdir(exist_ok=True)
+(DECODED / "res/layout/widget_stop.xml").write_text(WIDGET_LAYOUT, encoding="utf-8")
+(DECODED / "res/drawable/widget_bg.xml").write_text(WIDGET_BG, encoding="utf-8")
+(DECODED / "res/xml/widget_stop_info.xml").write_text(WIDGET_INFO, encoding="utf-8")
+print("created StopWidgetProvider + widget resources")
+
+# manifest: drop CreditsActivity, add widget receiver
+patch_path(DECODED / "AndroidManifest.xml",
+'''        <activity android:exported="false" android:label="Благодарности" android:name=".CreditsActivity" android:screenOrientation="landscape"/>\n''',
+'''''')
+patch_path(DECODED / "AndroidManifest.xml",
+'''    </application>''',
+'''        <receiver android:exported="true" android:label="@string/app_name" android:name=".StopWidgetProvider"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.metadata" android:resource="@xml/widget_stop_info"/></receiver>
+    </application>''')
+
+# delete CreditsActivity classes + QR assets
+for f in sorted(ROOT.glob("CreditsActivity*.smali")):
+    f.unlink()
+    print("deleted", f.name)
+for name in ("qr_tg.png", "qr_max.png"):
+    a = DECODED / "assets" / name
+    if a.exists():
+        a.unlink()
+        print("deleted asset", name)
+print("patched widget + credits removal")
+
 print("\nALL PATCHES APPLIED")
