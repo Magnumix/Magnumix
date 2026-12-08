@@ -601,4 +601,54 @@ assert "access$3300" in s32 and "MainActivity$10" not in s32
 (ROOT / "MainActivity$32.smali").write_text(s32, encoding="utf-8")
 print("created MainActivity$32.smali")
 
+# ------------------------------------------- MainActivity: stopBtn always on
+# renderHeader(): the manual stop button ("Выключить обогрев/вентиляцию") was
+# disabled when no trip was active (v0==0) or already stopped (v5==1), and
+# dimmed to alpha 0.45 without a trip. Force enabled=true and alpha=1.0 so it
+# can switch everything off at any time. Label/colour state indication kept.
+patch("MainActivity.smali",
+'''    .line 652
+    iget-object v1, p0, Lru/chanuni/autoseat/MainActivity;->stopBtn:Landroid/widget/TextView;
+
+    if-eqz v0, :cond_8
+
+    if-nez v5, :cond_8
+
+    goto :goto_6
+
+    :cond_8
+    move v3, v4
+
+    :goto_6
+    invoke-virtual {v1, v3}, Landroid/widget/TextView;->setEnabled(Z)V''',
+'''    .line 652
+    iget-object v1, p0, Lru/chanuni/autoseat/MainActivity;->stopBtn:Landroid/widget/TextView;
+
+    const/4 v3, 0x1
+
+    invoke-virtual {v1, v3}, Landroid/widget/TextView;->setEnabled(Z)V''')
+
+patch("MainActivity.smali",
+'''    .line 653
+    iget-object v1, p0, Lru/chanuni/autoseat/MainActivity;->stopBtn:Landroid/widget/TextView;
+
+    if-eqz v0, :cond_9
+
+    const/high16 v0, 0x3f800000    # 1.0f
+
+    goto :goto_7
+
+    :cond_9
+    const v0, 0x3ee66666    # 0.45f
+
+    :goto_7
+    invoke-virtual {v1, v0}, Landroid/widget/TextView;->setAlpha(F)V''',
+'''    .line 653
+    iget-object v1, p0, Lru/chanuni/autoseat/MainActivity;->stopBtn:Landroid/widget/TextView;
+
+    const/high16 v0, 0x3f800000    # 1.0f
+
+    invoke-virtual {v1, v0}, Landroid/widget/TextView;->setAlpha(F)V''')
+print("patched MainActivity stopBtn: always enabled")
+
 print("\nALL PATCHES APPLIED")

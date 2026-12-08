@@ -525,7 +525,7 @@ function renderStatus(){
   $("tripChip").textContent = S.engineConfirmed ? `Поездка ${mm}:${ss}` : "Поездка —";
   const stop=$("btnStop");
   stop.textContent = S.stoppedForTrip ? "Выключено до конца поездки" : (w?"Выключить обогрев":"Выключить вентиляцию");
-  stop.disabled = S.stoppedForTrip || !S.engineConfirmed;
+  stop.disabled = false; /* кнопка ручного выключения всегда активна — в любое время */
   $("cabinBig").textContent = S.tempData ? fmtT(S.cabin) : "—";
   $("outsideBig").textContent = fmtT(S.outside);
 }
@@ -556,8 +556,10 @@ $("autoPill").addEventListener("click",()=>{
   renderAll();
 });
 $("btnStop").addEventListener("click",()=>{
+  const w=winterNow(), was=S.stoppedForTrip;
   S.stoppedForTrip=true; switchOffAll();
-  showNote(winterNow()?"Обогрев выключен до следующей поездки":"Вентиляция выключена до следующей поездки");
+  showNote(was ? (w?"Обогрев уже выключен до конца поездки":"Вентиляция уже выключена до конца поездки")
+              : (w?"Обогрев выключен до конца поездки":"Вентиляция выключена до конца поездки"));
   renderAll();
 });
 
