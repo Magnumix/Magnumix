@@ -1,0 +1,11 @@
+*.apk
+*.aab
+*.xapk
+!input/*.apk
+!input/*.aab
+!input/*.xapk
+unpacked/
+report.json
+report.md
+*.keystore
+*.jks
