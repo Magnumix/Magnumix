@@ -4,6 +4,9 @@
 !input/*.apk
 !input/*.aab
 !input/*.xapk
+!Programs/apps/*.apk
+!Programs/apps/*.aab
+!Programs/apps/*.xapk
 unpacked/
 report.json
 report.md
