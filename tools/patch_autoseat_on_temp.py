@@ -864,6 +864,77 @@ for name in ("qr_tg.png", "qr_max.png"):
     if a.exists():
         a.unlink()
         print("deleted asset", name)
+# Make both threshold sliders fit in the fixed bottom footer (the original
+# 88dp height clipped the newly added ON slider on the head-unit screen).
+patch("MainActivity.smali",
+'''    .line 363
+    invoke-direct {p0}, Lru/chanuni/autoseat/MainActivity;->footer()Landroid/view/View;
+
+    move-result-object v1
+
+    new-instance v2, Landroid/widget/LinearLayout$LayoutParams;
+
+    const/high16 v3, 0x42b00000    # 88.0f''',
+'''    .line 363
+    invoke-direct {p0}, Lru/chanuni/autoseat/MainActivity;->footer()Landroid/view/View;
+
+    move-result-object v1
+
+    new-instance v2, Landroid/widget/LinearLayout$LayoutParams;
+
+    const/high16 v3, 0x43180000    # 152.0f''')
+
+# Ask a supporting launcher to pin the AppWidget on the home screen. Existing
+# placements are detected to avoid repeated requests. Pinning remains subject
+# to explicit launcher/user confirmation (Android platform requirement).
+patch("MainActivity.smali",
+'''.method protected onCreate(Landroid/os/Bundle;)V
+    .locals 2''',
+'''.method protected onCreate(Landroid/os/Bundle;)V
+    .locals 3''')
+patch("MainActivity.smali",
+'''    invoke-virtual {p0, p1}, Lru/chanuni/autoseat/MainActivity;->startService(Landroid/content/Intent;)Landroid/content/ComponentName;
+
+    return-void
+.end method
+
+.method protected onPause()V''',
+'''    invoke-virtual {p0, p1}, Lru/chanuni/autoseat/MainActivity;->startService(Landroid/content/Intent;)Landroid/content/ComponentName;
+
+    invoke-static {p0}, Landroid/appwidget/AppWidgetManager;->getInstance(Landroid/content/Context;)Landroid/appwidget/AppWidgetManager;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Landroid/appwidget/AppWidgetManager;->isRequestPinAppWidgetSupported()Z
+
+    move-result v1
+
+    if-eqz v1, :pin_widget_done
+
+    new-instance v1, Landroid/content/ComponentName;
+
+    const-class v2, Lru/chanuni/autoseat/StopWidgetProvider;
+
+    invoke-direct {v1, p0, v2}, Landroid/content/ComponentName;-><init>(Landroid/content/Context;Ljava/lang/Class;)V
+
+    invoke-virtual {v0, v1}, Landroid/appwidget/AppWidgetManager;->getAppWidgetIds(Landroid/content/ComponentName;)[I
+
+    move-result-object v2
+
+    array-length v2, v2
+
+    if-nez v2, :pin_widget_done
+
+    const/4 v2, 0x0
+
+    invoke-virtual {v0, v1, v2, v2}, Landroid/appwidget/AppWidgetManager;->requestPinAppWidget(Landroid/content/ComponentName;Landroid/os/Bundle;Landroid/app/PendingIntent;)Z
+
+    :pin_widget_done
+    return-void
+.end method
+
+.method protected onPause()V''')
+print("patched widget pin prompt + expanded footer for both sliders")
 print("patched widget + credits removal")
 
 print("\nALL PATCHES APPLIED")
