@@ -428,11 +428,20 @@ function cycleZone(id){
   const w=winterNow();
   const z=ZONES.find(x=>x.id===id);
   if(!w && !z.vent){ showNote("У этой зоны нет вентиляции"); return; }
-  const max = w ? 3 : 2;
-  S.zones[id] = (S.zones[id]+1) > max ? 0 : S.zones[id]+1;
-  S.manual[id]=true;
-  showNote(`${z.title}: вручную ${S.zones[id]===0?"выключено":"уровень "+S.zones[id]}`);
-  renderCards(); renderZonesOverlay();
+  if(S.zones[id]>0){
+    S.zones[id]=0;
+    S.manual[id]=true; // запоминаем ручное выключение до следующей поездки
+    showNote(`${z.title}: вручную выключено`);
+  }else{
+    const max=w?3:2;
+    const saved=S.savedLevels[id]||1;
+    S.zones[id]=Math.min(max,Math.max(1,saved));
+    S.manual[id]=true;
+    if(S.stoppedForTrip){ S.stoppedForTrip=false; S.thresholdReached=false; S.reachedCount=0; }
+    S.started=true;
+    showNote(`${z.title}: вручную включено · уровень ${S.zones[id]}`);
+  }
+  renderAll();
 }
 document.querySelectorAll(".zone").forEach(el=>{
   el.addEventListener("click",()=>cycleZone(el.dataset.zone));

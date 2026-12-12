@@ -935,6 +935,359 @@ patch("MainActivity.smali",
 
 .method protected onPause()V''')
 print("patched widget pin prompt + expanded footer for both sliders")
+# ------------------------------------- tap-to-toggle seat / wheel controls
+# CabinView touch hit-tests the five drawn hotspots and forwards their zone
+# index to MainActivity; the service drives the existing verified CarClient
+# state machine for an immediate manual override (heat in winter, front-seat
+# ventilation in summer). Tap again to send OFF. Unsupported summer zones are
+# ignored with a log entry.
+CABIN_TOUCH = '''.method public onTouchEvent(Landroid/view/MotionEvent;)Z
+    .locals 14
+
+    invoke-virtual {p1}, Landroid/view/MotionEvent;->getAction()I
+
+    move-result v0
+
+    if-nez v0, :touch_up
+
+    const/4 v0, 0x1
+
+    return v0
+
+    :touch_up
+    const/4 v1, 0x1
+
+    if-ne v0, v1, :touch_no
+
+    iget-object v0, p0, Lru/chanuni/autoseat/UiKit$CabinView;->box:Landroid/graphics/RectF;
+
+    invoke-virtual {v0}, Landroid/graphics/RectF;->width()F
+
+    move-result v6
+
+    invoke-virtual {v0}, Landroid/graphics/RectF;->height()F
+
+    move-result v7
+
+    invoke-static {v6, v7}, Ljava/lang/Math;->min(FF)F
+
+    move-result v8
+
+    const v9, 0x3e23d70a    # 0.16f
+
+    mul-float/2addr v8, v9
+
+    mul-float v8, v8, v8
+
+    invoke-virtual {p1}, Landroid/view/MotionEvent;->getX()F
+
+    move-result v1
+
+    invoke-virtual {p1}, Landroid/view/MotionEvent;->getY()F
+
+    move-result v2
+
+    const/4 v3, 0x0
+
+    const/4 v4, -0x1
+
+    const v5, 0x7f800000    # Float.POSITIVE_INFINITY
+
+    sget-object v9, Lru/chanuni/autoseat/UiKit$CabinView;->POS:[[F
+
+    :hit_loop
+    const/4 v10, 0x5
+
+    if-ge v3, v10, :hit_done
+
+    aget-object v10, v9, v3
+
+    const/4 v11, 0x0
+
+    aget v11, v10, v11
+
+    mul-float/2addr v11, v6
+
+    iget v12, v0, Landroid/graphics/RectF;->left:F
+
+    add-float/2addr v11, v12
+
+    const/4 v12, 0x1
+
+    aget v10, v10, v12
+
+    mul-float/2addr v10, v7
+
+    iget v12, v0, Landroid/graphics/RectF;->top:F
+
+    add-float/2addr v10, v12
+
+    sub-float v11, v1, v11
+
+    sub-float v10, v2, v10
+
+    mul-float v12, v11, v11
+
+    mul-float v13, v10, v10
+
+    add-float/2addr v12, v13
+
+    cmpg-float v13, v12, v5
+
+    if-gez v13, :hit_next
+
+    move v5, v12
+
+    move v4, v3
+
+    :hit_next
+    add-int/lit8 v3, v3, 0x1
+
+    goto :hit_loop
+
+    :hit_done
+    if-ltz v4, :touch_no
+
+    cmpg-float v1, v5, v8
+
+    if-gez v1, :touch_no
+
+    invoke-virtual {p0}, Lru/chanuni/autoseat/UiKit$CabinView;->getContext()Landroid/content/Context;
+
+    move-result-object v0
+
+    instance-of v1, v0, Lru/chanuni/autoseat/MainActivity;
+
+    if-eqz v1, :touch_no
+
+    check-cast v0, Lru/chanuni/autoseat/MainActivity;
+
+    invoke-virtual {v0, v4}, Lru/chanuni/autoseat/MainActivity;->toggleManualZone(I)V
+
+    const/4 v0, 0x1
+
+    return v0
+
+    :touch_no
+    const/4 v0, 0x0
+
+    return v0
+.end method
+'''
+
+patch_path(ROOT / "UiKit$CabinView.smali",
+'''.method protected onDraw(Landroid/graphics/Canvas;)V''',
+CABIN_TOUCH + '''\n.method protected onDraw(Landroid/graphics/Canvas;)V''')
+
+MAIN_MANUAL = '''.method public toggleManualZone(I)V
+    .locals 3
+
+    sget-object v0, Lru/chanuni/autoseat/MainActivity;->IDS:[Ljava/lang/String;
+
+    aget-object v0, v0, p1
+
+    new-instance v1, Landroid/content/Intent;
+
+    const-class v2, Lru/chanuni/autoseat/AutoSeatService;
+
+    invoke-direct {v1, p0, v2}, Landroid/content/Intent;-><init>(Landroid/content/Context;Ljava/lang/Class;)V
+
+    const-string v2, "ru.chanuni.autoseat.MANUAL_ZONE"
+
+    invoke-virtual {v1, v2}, Landroid/content/Intent;->setAction(Ljava/lang/String;)Landroid/content/Intent;
+
+    move-result-object v1
+
+    const-string v2, "zone"
+
+    invoke-virtual {v1, v2, v0}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
+
+    move-result-object v1
+
+    invoke-virtual {p0, v1}, Lru/chanuni/autoseat/MainActivity;->startService(Landroid/content/Intent;)Landroid/content/ComponentName;
+
+    const-string v0, "\u0420\u0443\u0447\u043d\u043e\u0435 \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435: \u043a\u043e\u043c\u0430\u043d\u0434\u0430 \u043e\u0442\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0430"
+
+    invoke-direct {p0, v0}, Lru/chanuni/autoseat/MainActivity;->showNote(Ljava/lang/String;)V
+
+    return-void
+.end method
+
+'''
+patch_path(ROOT / "MainActivity.smali",
+'''.method protected onCreate(Landroid/os/Bundle;)V''',
+MAIN_MANUAL + '''.method protected onCreate(Landroid/os/Bundle;)V''')
+
+SERVICE_MANUAL = '''.method private toggleManualZone(Ljava/lang/String;)V
+    .locals 8
+
+    if-eqz p1, :manual_done
+
+    iget-object v0, p0, Lru/chanuni/autoseat/AutoSeatService;->zones:[Lru/chanuni/autoseat/AutoSeatService$Zone;
+
+    array-length v1, v0
+
+    const/4 v2, 0x0
+
+    :manual_find
+    if-ge v2, v1, :manual_done
+
+    aget-object v3, v0, v2
+
+    iget-object v4, v3, Lru/chanuni/autoseat/AutoSeatService$Zone;->id:Ljava/lang/String;
+
+    invoke-virtual {v4, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v4
+
+    if-eqz v4, :manual_next
+
+    iget v4, v3, Lru/chanuni/autoseat/AutoSeatService$Zone;->phase:I
+
+    const/4 v5, 0x1
+
+    if-ne v4, v5, :manual_check_override
+
+    goto :manual_turn_off
+
+    :manual_check_override
+    const/4 v5, 0x4
+
+    if-ne v4, v5, :manual_turn_on
+
+    iget v4, v3, Lru/chanuni/autoseat/AutoSeatService$Zone;->level:I
+
+    if-lez v4, :manual_turn_on
+
+    :manual_turn_off
+    const/4 v4, 0x0
+
+    iget-boolean v5, v3, Lru/chanuni/autoseat/AutoSeatService$Zone;->vent:Z
+
+    const/4 v6, -0x1
+
+    invoke-direct {p0, v3, v4, v5, v6}, Lru/chanuni/autoseat/AutoSeatService;->toDriver(Lru/chanuni/autoseat/AutoSeatService$Zone;IZI)V
+
+    const-string v5, "tap:off"
+
+    invoke-direct {p0, v3, v4, v5}, Lru/chanuni/autoseat/AutoSeatService;->command(Lru/chanuni/autoseat/AutoSeatService$Zone;ILjava/lang/String;)V
+
+    goto :manual_publish
+
+    :manual_turn_on
+    invoke-direct {p0}, Lru/chanuni/autoseat/AutoSeatService;->winter()Z
+
+    move-result v4
+
+    if-eqz v4, :manual_summer
+
+    const/4 v5, 0x0
+
+    goto :manual_level
+
+    :manual_summer
+    iget v5, v3, Lru/chanuni/autoseat/AutoSeatService$Zone;->ventArea:I
+
+    if-ltz v5, :manual_unsupported
+
+    const/4 v5, 0x1
+
+    :manual_level
+    iget-object v6, p0, Lru/chanuni/autoseat/AutoSeatService;->profile:Lru/chanuni/autoseat/Profile;
+
+    iget-object v7, v3, Lru/chanuni/autoseat/AutoSeatService$Zone;->id:Ljava/lang/String;
+
+    iget v4, v3, Lru/chanuni/autoseat/AutoSeatService$Zone;->maxLevel:I
+
+    invoke-virtual {v6, v7, v5, v4}, Lru/chanuni/autoseat/Profile;->topLevel(Ljava/lang/String;ZI)I
+
+    move-result v6
+
+    if-lez v6, :manual_default_level
+
+    goto :manual_send_on
+
+    :manual_default_level
+    iget v6, v3, Lru/chanuni/autoseat/AutoSeatService$Zone;->maxLevel:I
+
+    :manual_send_on
+    const/4 v4, 0x0
+
+    const/4 v7, -0x1
+
+    invoke-direct {p0, v3, v6, v5, v7}, Lru/chanuni/autoseat/AutoSeatService;->toDriver(Lru/chanuni/autoseat/AutoSeatService$Zone;IZI)V
+
+    const-string v7, "tap:on"
+
+    invoke-direct {p0, v3, v6, v7}, Lru/chanuni/autoseat/AutoSeatService;->command(Lru/chanuni/autoseat/AutoSeatService$Zone;ILjava/lang/String;)V
+
+    iput-boolean v4, p0, Lru/chanuni/autoseat/AutoSeatService;->stoppedForTrip:Z
+
+    iput-boolean v4, p0, Lru/chanuni/autoseat/AutoSeatService;->thresholdReached:Z
+
+    iput v4, p0, Lru/chanuni/autoseat/AutoSeatService;->reachedCount:I
+
+    goto :manual_publish
+
+    :manual_unsupported
+    const-string v4, "\u0412 \u043b\u0435\u0442\u043d\u0435\u043c \u0440\u0435\u0436\u0438\u043c\u0435 \u0443 \u044d\u0442\u043e\u0439 \u0437\u043e\u043d\u044b \u043d\u0435\u0442 \u0432\u0435\u043d\u0442\u0438\u043b\u044f\u0446\u0438\u0438"
+
+    invoke-static {p0, v4}, Lru/chanuni/autoseat/Logger;->log(Landroid/content/Context;Ljava/lang/String;)V
+
+    goto :manual_done
+
+    :manual_next
+    add-int/lit8 v2, v2, 0x1
+
+    goto :manual_find
+
+    :manual_publish
+    invoke-direct {p0}, Lru/chanuni/autoseat/AutoSeatService;->persist()V
+
+    invoke-direct {p0}, Lru/chanuni/autoseat/AutoSeatService;->publish()V
+
+    return-void
+
+    :manual_done
+    return-void
+.end method
+
+'''
+patch_path(ROOT / "AutoSeatService.smali",
+'''.method public onStartCommand(Landroid/content/Intent;II)I''',
+SERVICE_MANUAL + '''.method public onStartCommand(Landroid/content/Intent;II)I''')
+
+patch_path(ROOT / "AutoSeatService.smali",
+'''    const-string p2, "ru.chanuni.autoseat.RELOAD"
+
+    invoke-virtual {p1}, Landroid/content/Intent;->getAction()Ljava/lang/String;''',
+'''    const-string p2, "ru.chanuni.autoseat.MANUAL_ZONE"
+
+    invoke-virtual {p1}, Landroid/content/Intent;->getAction()Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-virtual {p2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :check_reload_action
+
+    const-string p2, "zone"
+
+    invoke-virtual {p1, p2}, Landroid/content/Intent;->getStringExtra(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-direct {p0, p1}, Lru/chanuni/autoseat/AutoSeatService;->toggleManualZone(Ljava/lang/String;)V
+
+    goto :cond_1
+
+    :check_reload_action
+    const-string p2, "ru.chanuni.autoseat.RELOAD"
+
+    invoke-virtual {p1}, Landroid/content/Intent;->getAction()Ljava/lang/String;''')
+print("added tap-to-toggle manual zone control")
 print("patched widget + credits removal")
 
 print("\nALL PATCHES APPLIED")
